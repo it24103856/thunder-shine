@@ -356,11 +356,15 @@ export default function CashierPOSPage() {
 
       {/* 80MM THERMAL RECEIPT PRINT VIEW (Only visible when printing) */}
       {activeReceipt && (
-        <div className="hidden print:block thermal-receipt text-black bg-white">
+        <div id="thermal-receipt" className="hidden print:block thermal-receipt text-black bg-white">
           <div className="text-center border-b border-dashed border-black pb-2 mb-2">
-            <h2 className="font-bold text-base uppercase">THUNDER SHINE</h2>
-            <p className="text-[11px]">Automotive Detailing Studio</p>
-            <p className="text-[10px]">No. 142, High Level Rd, Maharagama</p>
+            <img
+              src="/images/logo.png"
+              alt="Thunder Shine Receipt Logo"
+              className="w-16 h-16 mx-auto mb-1.5 object-contain rounded-md grayscale contrast-150"
+            />
+            <h2 className="text-base font-extrabold tracking-wider uppercase">THUNDER SHINE</h2>
+            <p className="text-[10px]">AUTOMOTIVE DETAILING &amp; CARE STUDIO</p>
             <p className="text-[10px]">Tel: +94 77 123 4567</p>
           </div>
 

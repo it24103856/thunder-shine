@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { auth } from "@/lib/auth";
 import Invoice from "@/models/Invoice";
@@ -8,7 +8,7 @@ import Vehicle from "@/models/Vehicle";
 import Service from "@/models/Service";
 import Appointment from "@/models/Appointment";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await auth();
     if (!session || session.user.role !== "ADMIN") {
@@ -17,7 +17,20 @@ export async function GET() {
 
     await connectDB();
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const { searchParams } = new URL(req.url);
+    const period = searchParams.get("period") || "daily";
+
+    const now = new Date();
+    const todayStr = now.toISOString().slice(0, 10);
+
+    let dateFilter: Record<string, unknown> = {};
+    if (period === "daily") {
+      const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      dateFilter = { createdAt: { $gte: startOfDay } };
+    } else if (period === "monthly") {
+      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+      dateFilter = { createdAt: { $gte: startOfMonth } };
+    }
 
     const [
       paymentAgg,
@@ -28,17 +41,15 @@ export async function GET() {
       customers,
       vehicles,
     ] = await Promise.all([
-      // 1. Revenue split by Payment Method (CASH, CARD, ONLINE, CREDIT)
       Invoice.aggregate([
+        { $match: dateFilter },
         {
           $group: {
             _id: "$paymentMethod",
             total: { $sum: "$totalAmount" },
-            paid: { $sum: "$paidAmount" },
           },
         },
       ]),
-      // 2. Total Pending Credit across all Customers
       Customer.aggregate([
         {
           $group: {
@@ -47,21 +58,15 @@ export async function GET() {
           },
         },
       ]),
-      // 3. Completed Job Cards for Category Performance
-      JobCard.find({ status: "COMPLETED" }).select("services"),
-      // 4. All Services for Rate Editor
+      JobCard.find({ status: "COMPLETED", ...dateFilter }).select("services"),
       Service.find().sort({ code: 1 }),
-      // 5. Today's Scheduled Appointments
       Appointment.find({ preferredDate: todayStr, status: "SCHEDULED" }).sort({
         preferredTime: 1,
       }),
-      // 6. All Customers for Real CRM CSV Export
       Customer.find().sort({ totalSpent: -1 }),
-      // 7. Vehicles mapped to Customers
       Vehicle.find().select("customer plateNumber vehicleModel"),
     ]);
 
-    // Format Payment Breakdown
     const revenueBreakdown = {
       CASH: 0,
       CARD: 0,
@@ -77,7 +82,6 @@ export async function GET() {
       if (item._id === "CREDIT") revenueBreakdown.CREDIT_BILLED = item.total;
     }
 
-    // Aggregate Category-Wise Volume & Revenue
     const categoryStats: Record<string, { count: number; revenue: number }> = {};
     for (const job of completedJobs) {
       for (const srv of job.services) {
@@ -89,7 +93,6 @@ export async function GET() {
       }
     }
 
-    // Attach Vehicle Plates to Customers for CSV Export
     const vehicleMap: Record<string, string[]> = {};
     for (const v of vehicles) {
       const custId = v.customer.toString();
@@ -109,6 +112,7 @@ export async function GET() {
 
     return NextResponse.json(
       {
+        period,
         revenueBreakdown,
         categoryStats,
         services,

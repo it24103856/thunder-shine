@@ -3,18 +3,16 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
-  ShieldCheck,
-  Sparkles,
-  Check,
-  ArrowRight,
   Calendar,
   Clock,
-  Car,
   Phone,
   User,
+  Car,
   CheckCircle2,
   AlertCircle,
   Loader2,
+  Sparkles,
+  ShieldCheck,
   MapPin,
 } from "lucide-react";
 
@@ -24,55 +22,149 @@ interface ServiceItem {
   title: string;
   price: number;
   description: string;
-  features: string[];
+  features?: string[];
+  images?: string[];
+}
+
+function ServiceCard({
+  service,
+  onBook,
+}: {
+  service: ServiceItem;
+  onBook: (title: string) => void;
+}) {
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const photos = service.images && service.images.length > 0 ? service.images : [];
+
+  return (
+    <div className="bg-[#131B2E] border border-slate-800/90 hover:border-amber-500/40 rounded-2xl overflow-hidden flex flex-col justify-between transition-all group shadow-xl">
+      <div>
+        {/* Multi-Photo Gallery (Shows when Admin uploaded 1 or more photos) */}
+        {photos.length > 0 && (
+          <div className="relative h-56 w-full overflow-hidden bg-[#0B111E] border-b border-slate-800/80">
+            <img
+              src={photos[activePhotoIdx]}
+              alt={`${service.title} ${activePhotoIdx + 1}`}
+              className="w-full h-full object-cover transition-all duration-500"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#131B2E] via-transparent to-transparent opacity-70" />
+
+            {/* Gallery Dots when multiple photos exist */}
+            {photos.length > 1 && (
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 bg-black/65 backdrop-blur-md px-2.5 py-1 rounded-full">
+                {photos.map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setActivePhotoIdx(idx)}
+                    className={`h-2 rounded-full transition-all cursor-pointer ${
+                      activePhotoIdx === idx ? "w-5 bg-amber-500" : "w-2 bg-white/50 hover:bg-white"
+                    }`}
+                    aria-label={`View photo ${idx + 1}`}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-400">{service.code}</span>
+            <span className="bg-amber-500/15 border border-amber-500/30 text-amber-400 text-xs font-extrabold px-3 py-1 rounded-full">
+              From Rs. {service.price.toLocaleString("en-LK", { minimumFractionDigits: 2 })}
+            </span>
+          </div>
+
+          <div>
+            <h3 className="text-xl font-bold text-white group-hover:text-amber-400 transition-colors">
+              {service.title}
+            </h3>
+            <p className="text-xs text-slate-400 leading-relaxed mt-2">{service.description}</p>
+          </div>
+
+          {service.features && service.features.length > 0 && (
+            <ul className="space-y-2 pt-2">
+              {service.features.map((feat, fIdx) => (
+                <li key={fIdx} className="flex items-center gap-2.5 text-xs text-slate-300">
+                  <span className="text-amber-500 font-bold">✓</span>
+                  <span>{feat}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      <div className="px-6 py-4 border-t border-slate-800/80 flex items-center justify-between text-xs">
+        <span className="text-slate-500 font-medium">Fixed Bay Pricing</span>
+        <a
+          href="#booking"
+          onClick={() => onBook(service.title)}
+          className="text-amber-500 hover:text-amber-400 font-bold inline-flex items-center gap-1 cursor-pointer"
+        >
+          Book this service →
+        </a>
+      </div>
+    </div>
+  );
 }
 
 export default function PublicLandingPage() {
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [loadingServices, setLoadingServices] = useState(true);
 
-  const [selectedService, setSelectedService] = useState("");
+  // Booking Form State
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
   const [plateNumber, setPlateNumber] = useState("");
   const [vehicleModel, setVehicleModel] = useState("");
+  const [selectedService, setSelectedService] = useState("");
   const [preferredDate, setPreferredDate] = useState("");
-  const [preferredTime, setPreferredTime] = useState("08:30 AM");
+  const [currentYear, setCurrentYear] = useState<number | null>(null);
+  const [preferredTime, setPreferredTime] = useState("09:00 AM");
   const [notes, setNotes] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
-  const [successMsg, setSuccessMsg] = useState("");
-  const [errorMsg, setErrorMsg] = useState("");
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   useEffect(() => {
-    async function fetchServices() {
+    let active = true;
+
+    // Set today's date on the client after mount to satisfy Next.js 16 prerender rules
+    queueMicrotask(() => {
+      if (active) {
+        const now = new Date();
+        setPreferredDate(now.toISOString().slice(0, 10));
+        setCurrentYear(now.getFullYear());
+      }
+    });
+
+    (async () => {
       try {
         const res = await fetch("/api/services");
         const data = await res.json();
-        if (data.services && data.services.length > 0) {
+        if (active && res.ok && Array.isArray(data.services)) {
           setServices(data.services);
-          setSelectedService(data.services[0].title);
+          if (data.services.length > 0) {
+            setSelectedService(data.services[0].title);
+          }
         }
       } catch (err) {
-        console.error("Failed to fetch live services:", err);
+        console.error("Failed to fetch detailing services:", err);
       } finally {
-        setLoadingServices(false);
+        if (active) setLoadingServices(false);
       }
-    }
-    fetchServices();
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
-
-  const handleSelectServiceAndScroll = (serviceTitle: string) => {
-    setSelectedService(serviceTitle);
-    const el = document.getElementById("book-slot");
-    if (el) el.scrollIntoView({ behavior: "smooth" });
-  };
 
   const handleBookingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    setSuccessMsg("");
-    setErrorMsg("");
+    setFeedback(null);
 
     try {
       const res = await fetch("/api/appointments", {
@@ -91,13 +183,15 @@ export default function PublicLandingPage() {
       });
 
       const data = await res.json();
-
       if (!res.ok) {
-        setErrorMsg(data.error || "Please check your details and try again.");
+        setFeedback({ type: "error", text: data.error || "Failed to book slot." });
       } else {
-        setSuccessMsg(
-          `Bay reserved for ${plateNumber.toUpperCase()} (${selectedService}) on ${preferredDate} at ${preferredTime}.`
-        );
+        setFeedback({
+          type: "success",
+          text:
+            data.message ||
+            "Your detailing bay has been reserved! Our floor advisor will welcome you on arrival.",
+        });
         setCustomerName("");
         setPhone("");
         setPlateNumber("");
@@ -105,225 +199,241 @@ export default function PublicLandingPage() {
         setNotes("");
       }
     } catch {
-      setErrorMsg("Network error while submitting booking. Please try again.");
+      setFeedback({ type: "error", text: "Network error submitting booking. Please try again." });
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#0B111E] text-slate-100">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-50 bg-[#0B111E]/90 backdrop-blur-md border-b border-slate-800/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center">
-              <Sparkles className="w-5 h-5 text-amber-500" />
+    <div className="min-h-screen bg-[#0B111E] text-slate-100 flex flex-col">
+      {/* Sticky Top Navbar with Logo */}
+      <header className="sticky top-0 z-40 bg-[#0B111E]/90 backdrop-blur-md border-b border-slate-800/80">
+        <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
+          {/* Brand Logo */}
+          <Link href="/" className="flex items-center gap-3">
+            <img
+              src="/images/logo.png"
+              alt="Thunder Shine Logo"
+              className="w-11 h-11 rounded-xl object-cover border border-amber-500/40 shadow-md"
+            />
+            <div>
+              <span className="text-lg font-extrabold tracking-tight text-white block leading-none">
+                THUNDER <span className="text-amber-500">SHINE</span>
+              </span>
+              <span className="text-[10px] font-semibold tracking-widest text-slate-400 uppercase">
+                Car Detailing Studio
+              </span>
             </div>
-            <span className="text-xl font-bold tracking-tight text-white">Thunder Shine</span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-8 text-sm font-medium">
-            <a href="#home" className="text-amber-500 border-b-2 border-amber-500 pb-1">
+          {/* Navigation Links */}
+          <nav className="hidden md:flex items-center gap-8 text-xs font-bold text-slate-300">
+            <a href="#" className="text-amber-500">
               Home
             </a>
-            <a href="#services" className="text-slate-300 hover:text-white transition-colors">
+            <Link href="/about" className="hover:text-white transition-colors">
+              About Us
+            </Link>
+            <a href="#services" className="hover:text-white transition-colors">
               Services
             </a>
-            <a href="#book-slot" className="text-slate-300 hover:text-white transition-colors">
+            <a href="#booking" className="hover:text-white transition-colors">
               Book Slot
             </a>
-            <Link
-              href="/login"
-              className="text-slate-300 hover:text-amber-400 transition-colors flex items-center gap-1.5"
-            >
-              <ShieldCheck className="w-4 h-4 text-amber-500" />
+            <Link href="/login" className="hover:text-amber-400 transition-colors">
               Staff Portal
             </Link>
           </nav>
 
+          {/* CTA Button */}
           <a
-            href="#book-slot"
-            className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm px-5 py-2.5 rounded-lg transition-all"
+            href="#booking"
+            className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold px-5 py-2.5 rounded-xl text-xs shadow-lg shadow-amber-500/15 transition-all"
           >
             Book Appointment
           </a>
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section
-        id="home"
-        className="relative overflow-hidden border-b border-slate-800/80 bg-gradient-to-br from-[#0B111E] via-[#11192C] to-[#0B111E]"
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-20 md:py-28">
-          <div className="max-w-2xl">
-            <p className="text-xs sm:text-sm font-semibold text-amber-500 tracking-wide mb-4">
+      {/* Brighter Hero Banner with hero.png */}
+      <section className="relative min-h-[540px] flex items-center border-b border-slate-800/80 overflow-hidden bg-[#0B111E]">
+        <img
+          src="/images/hero.jpg"
+          alt="Thunder Shine Automotive Detailing Studio"
+          className="absolute inset-0 w-full h-full object-cover object-right opacity-85 brightness-110 contrast-105"
+        />
+
+        {/* Directional Gradient: Dark on Left for Text Readability, Clear on Right for Car Visibility */}
+        <div className="absolute inset-0 bg-gradient-to-r from-[#0B111E] via-[#0B111E]/75 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0B111E] via-transparent to-[#0B111E]/40" />
+
+        <div className="relative z-10 max-w-7xl mx-auto px-6 py-20 w-full">
+          <div className="max-w-2xl space-y-6">
+            <p className="text-xs font-bold uppercase tracking-wider text-amber-500">
               Colombo Precision Automotive Detailing Studio
             </p>
-            <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold text-white tracking-tight leading-[1.1]">
+
+            <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold text-white tracking-tight leading-[1.1] drop-shadow-md">
               Showroom depth and lasting paint protection for every drive.
             </h1>
-            <p className="mt-6 text-base sm:text-lg text-slate-300 leading-relaxed">
+
+            <p className="text-sm sm:text-base text-slate-200 leading-relaxed max-w-xl drop-shadow">
               From daily snow-foam maintenance to multi-stage paint correction and 9H ceramic
               coatings, Thunder Shine protects your vehicle against Sri Lanka&apos;s sun, dust, and
               monsoon roads.
             </p>
 
-            <div className="mt-8 flex flex-wrap items-center gap-4">
+            <div className="flex flex-wrap items-center gap-4 pt-2">
               <a
-                href="#book-slot"
-                className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold px-6 py-3.5 rounded-xl transition-all"
+                href="#booking"
+                className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-6 py-3.5 rounded-xl text-sm inline-flex items-center gap-2 shadow-lg shadow-amber-500/20 transition-all"
               >
-                Book Detailing Appointment
-                <ArrowRight className="w-4 h-4" />
+                Book Detailing Appointment →
               </a>
+
               <a
                 href="#services"
-                className="inline-flex items-center gap-2 bg-[#151E2E] hover:bg-slate-800 border border-slate-700 text-white font-semibold px-6 py-3.5 rounded-xl transition-all"
+                className="bg-[#131B2E]/90 hover:bg-slate-800 backdrop-blur-md border border-slate-700 text-white font-bold px-6 py-3.5 rounded-xl text-sm transition-all"
               >
                 View LKR Rate Card
               </a>
             </div>
           </div>
-
-          <div className="mt-16 pt-10 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-3 gap-8 max-w-3xl">
-            <div>
-              <p className="text-3xl font-extrabold text-white">4,800+</p>
-              <p className="text-xs text-slate-400 mt-1">Vehicles detailed across Colombo</p>
-            </div>
-            <div>
-              <p className="text-3xl font-extrabold text-amber-500">9H SiO2</p>
-              <p className="text-xs text-slate-400 mt-1">Certified ceramic paint protection</p>
-            </div>
-            <div>
-              <p className="text-3xl font-extrabold text-white">100% LKR</p>
-              <p className="text-xs text-slate-400 mt-1">Fixed transparent service rates</p>
-            </div>
-          </div>
         </div>
       </section>
 
-      {/* Dynamic Core Detailing Services from MongoDB */}
-      <section id="services" className="max-w-7xl mx-auto px-4 sm:px-6 py-20">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-12">
+      {/* Core Detailing Services Section */}
+      <section id="services" className="max-w-7xl mx-auto px-6 py-20 w-full space-y-10">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-amber-500">
-              Signature Packages
-            </p>
-            <h2 className="text-3xl font-bold text-white mt-1">Core Detailing Services</h2>
+            <span className="text-xs font-bold uppercase tracking-wider text-amber-500 inline-flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" />
+              Live Studio Packages
+            </span>
+            <h2 className="text-3xl font-extrabold text-white mt-1">Core Detailing Services</h2>
           </div>
-          <a
-            href="#book-slot"
-            className="text-sm font-semibold text-amber-500 hover:text-amber-400 inline-flex items-center gap-1"
-          >
-            Reserve a bay online <ArrowRight className="w-4 h-4" />
-          </a>
+          <p className="text-xs text-slate-400 max-w-md">
+            Transparent Sri Lankan Rupee (LKR) bay pricing. Select any package below to pre-fill
+            your online reservation.
+          </p>
         </div>
 
         {loadingServices ? (
-          <div className="flex items-center justify-center py-16 text-slate-400 gap-2 text-sm">
+          <div className="py-16 flex items-center justify-center gap-2 text-sm text-slate-400">
             <Loader2 className="w-5 h-5 animate-spin text-amber-500" />
-            Loading live LKR rate card...
+            Loading live detailing packages...
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {services.map((service) => (
-              <div
+              <ServiceCard
                 key={service._id}
-                className="bg-[#131B2E] border border-slate-800 hover:border-amber-500/40 rounded-2xl p-6 sm:p-8 flex flex-col justify-between transition-all"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 text-xs mb-3">
-                    <span className="text-slate-400 font-medium">{service.code}</span>
-                    <span className="text-amber-500 font-bold">
-                      From Rs. {service.price.toLocaleString("en-LK", { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-
-                  <h3 className="text-xl font-bold text-white">{service.title}</h3>
-                  <p className="text-sm text-slate-400 mt-2.5 leading-relaxed">
-                    {service.description}
-                  </p>
-
-                  <ul className="mt-5 space-y-2.5">
-                    {service.features.map((feat) => (
-                      <li key={feat} className="flex items-center gap-2.5 text-xs text-slate-300">
-                        <Check className="w-4 h-4 text-amber-500 shrink-0" />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="mt-7 pt-5 border-t border-slate-800/80 flex items-center justify-between">
-                  <span className="text-xs text-slate-500">Fixed Bay Pricing</span>
-                  <button
-                    onClick={() => handleSelectServiceAndScroll(service.title)}
-                    className="text-xs font-semibold text-amber-500 hover:text-amber-400 inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    Book this service
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
+                service={service}
+                onBook={(title) => setSelectedService(title)}
+              />
             ))}
           </div>
         )}
       </section>
 
-      {/* Online Appointment Booking Section */}
-      <section id="book-slot" className="border-t border-slate-800/80 bg-[#0E1525] py-20">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6">
-          <div className="grid grid-cols-1 lg:grid-cols-5 gap-10 items-start">
-            <div className="lg:col-span-2 space-y-5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-amber-500">
-                Express Bay Reservation
-              </span>
-              <h2 className="text-3xl font-bold text-white leading-tight">
-                Reserve your bay online in under 60 seconds.
-              </h2>
-              <p className="text-sm text-slate-400 leading-relaxed">
-                Skip the morning queue. Book your vehicle plate and preferred slot online and our
-                service advisor will prepare your digital job card upon arrival.
-              </p>
+      {/* Online Bay Reservation Form */}
+      <section id="booking" className="bg-[#0E1525] border-t border-slate-800/80 py-20">
+        <div className="max-w-4xl mx-auto px-6 space-y-8">
+          <div className="text-center space-y-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-amber-500">
+              Instant Bay Reservation
+            </span>
+            <h2 className="text-3xl font-extrabold text-white">Book Your Detailing Slot</h2>
+            <p className="text-xs text-slate-400">
+              Reserve your bay ahead of time — your details sync straight to our Floor Advisor
+              tablet.
+            </p>
+          </div>
 
-              <div className="pt-4 space-y-3 text-xs text-slate-300">
-                <div className="flex items-center gap-2.5">
-                  <MapPin className="w-4 h-4 text-amber-500 shrink-0" />
-                  <span>No. 142, High Level Road, Maharagama / Colombo</span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <Clock className="w-4 h-4 text-amber-500 shrink-0" />
-                  <span>Open Daily: 8:00 AM – 6:30 PM</span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <Phone className="w-4 h-4 text-amber-500 shrink-0" />
-                  <span>Hotline: +94 77 123 4567</span>
-                </div>
-              </div>
-            </div>
-
-            <form
-              onSubmit={handleBookingSubmit}
-              className="lg:col-span-3 bg-[#131B2E] border border-slate-800 rounded-2xl p-6 sm:p-8 space-y-5 shadow-xl"
+          {feedback && (
+            <div
+              className={`p-4 rounded-xl border flex items-center gap-3 text-sm ${
+                feedback.type === "success"
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                  : "bg-red-500/10 border-red-500/30 text-red-400"
+              }`}
             >
-              {successMsg && (
-                <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-3 text-xs text-emerald-400">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{successMsg}</span>
-                </div>
+              {feedback.type === "success" ? (
+                <CheckCircle2 className="w-5 h-5 shrink-0" />
+              ) : (
+                <AlertCircle className="w-5 h-5 shrink-0" />
               )}
+              <span>{feedback.text}</span>
+            </div>
+          )}
 
-              {errorMsg && (
-                <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 flex items-start gap-3 text-xs text-red-400">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
+          <form
+            onSubmit={handleBookingSubmit}
+            className="bg-[#131B2E] border border-slate-800 rounded-2xl p-6 md:p-8 space-y-5 shadow-2xl"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-amber-500" />
+                  Customer Full Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="e.g. Kasun Perera"
+                  className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl px-4 py-3 text-sm text-white outline-none"
+                />
+              </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-400 uppercase mb-2">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-amber-500" />
+                  Mobile Number (For SMS / WhatsApp Receipt)
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="e.g. 0771234567"
+                  className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl px-4 py-3 text-sm text-white outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                  <Car className="w-3.5 h-3.5 text-amber-500" />
+                  Vehicle Plate Number
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={plateNumber}
+                  onChange={(e) => setPlateNumber(e.target.value.toUpperCase())}
+                  placeholder="e.g. WP CAA-1234"
+                  className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl px-4 py-3 text-sm text-white uppercase outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-300">
+                  Vehicle Make & Model
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={vehicleModel}
+                  onChange={(e) => setVehicleModel(e.target.value)}
+                  placeholder="e.g. Honda Vezel / Toyota Premio"
+                  className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl px-4 py-3 text-sm text-white outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5 md:col-span-2">
+                <label className="text-xs font-semibold text-slate-300">
                   Select Detailing Package
                 </label>
                 <select
@@ -331,141 +441,91 @@ export default function PublicLandingPage() {
                   onChange={(e) => setSelectedService(e.target.value)}
                   className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl px-4 py-3 text-sm text-white outline-none"
                 >
-                  {services.map((s) => (
-                    <option key={s._id} value={s.title}>
-                      {s.title} (From Rs. {s.price.toLocaleString("en-LK")})
+                  {services.map((srv) => (
+                    <option key={srv._id} value={srv.title}>
+                      {srv.title} — Rs. {srv.price.toLocaleString("en-LK")}
                     </option>
                   ))}
                 </select>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400 uppercase mb-2">
-                    Your Name
-                  </label>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      required
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Kasun Perera"
-                      className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl py-3 pl-10 pr-4 text-sm text-white placeholder-slate-600 outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400 uppercase mb-2">
-                    Mobile Number
-                  </label>
-                  <div className="relative">
-                    <Phone className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="tel"
-                      required
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="077 123 4567"
-                      className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl py-3 pl-10 pr-4 text-sm text-white placeholder-slate-600 outline-none"
-                    />
-                  </div>
-                </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-amber-500" />
+                  Preferred Date
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={preferredDate}
+                  onChange={(e) => setPreferredDate(e.target.value)}
+                  className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl px-4 py-3 text-sm text-white outline-none"
+                />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400 uppercase mb-2">
-                    Vehicle Plate Number
-                  </label>
-                  <div className="relative">
-                    <Car className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      required
-                      value={plateNumber}
-                      onChange={(e) => setPlateNumber(e.target.value.toUpperCase())}
-                      placeholder="WP CAA-1234"
-                      className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl py-3 pl-10 pr-4 text-sm text-white uppercase placeholder-slate-600 outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400 uppercase mb-2">
-                    Vehicle Make & Model
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={vehicleModel}
-                    onChange={(e) => setVehicleModel(e.target.value)}
-                    placeholder="Toyota Premio / Honda Vezel"
-                    className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-600 outline-none"
-                  />
-                </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-amber-500" />
+                  Preferred Time Slot
+                </label>
+                <select
+                  value={preferredTime}
+                  onChange={(e) => setPreferredTime(e.target.value)}
+                  className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl px-4 py-3 text-sm text-white outline-none"
+                >
+                  <option value="08:30 AM">08:30 AM</option>
+                  <option value="10:30 AM">10:30 AM</option>
+                  <option value="01:30 PM">01:30 PM</option>
+                  <option value="03:30 PM">03:30 PM</option>
+                </select>
               </div>
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400 uppercase mb-2">
-                    Preferred Date
-                  </label>
-                  <div className="relative">
-                    <Calendar className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="date"
-                      required
-                      value={preferredDate}
-                      onChange={(e) => setPreferredDate(e.target.value)}
-                      className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl py-3 pl-10 pr-4 text-sm text-white outline-none"
-                    />
-                  </div>
-                </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-300">
+                Special Notes (Optional)
+              </label>
+              <textarea
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Any specific scratch areas, interior stain notes, or requests..."
+                className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl px-4 py-2.5 text-sm text-white outline-none"
+              />
+            </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400 uppercase mb-2">
-                    Time Slot
-                  </label>
-                  <select
-                    value={preferredTime}
-                    onChange={(e) => setPreferredTime(e.target.value)}
-                    className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl px-4 py-3 text-sm text-white outline-none"
-                  >
-                    <option value="08:30 AM">08:30 AM (Morning Bay)</option>
-                    <option value="10:30 AM">10:30 AM</option>
-                    <option value="01:30 PM">01:30 PM</option>
-                    <option value="03:30 PM">03:30 PM</option>
-                  </select>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-slate-950 font-bold py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Confirming Bay Slot...
-                  </>
-                ) : (
-                  <>
-                    <Calendar className="w-4 h-4" />
-                    Schedule Appointment
-                  </>
-                )}
-              </button>
-            </form>
-          </div>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-slate-950 font-extrabold py-4 rounded-xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/15 transition-all cursor-pointer"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Confirming Bay Reservation...
+                </>
+              ) : (
+                "Confirm Detailing Appointment"
+              )}
+            </button>
+          </form>
         </div>
       </section>
 
+      {/* Footer */}
       <footer className="border-t border-slate-800/80 py-8 text-center text-xs text-slate-500">
-        © 2026 Thunder Shine Automotive Detailing Studio. All rights reserved.
+        <div className="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-slate-400">
+            <ShieldCheck className="w-4 h-4 text-amber-500" />
+            <span>
+              © {currentYear ? `${currentYear} ` : ""}Thunder Shine Automotive Detailing Studio
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <MapPin className="w-3.5 h-3.5 text-amber-500" />
+            <span>Colombo, Sri Lanka • Open Daily 8:30 AM – 6:30 PM</span>
+          </div>
+        </div>
       </footer>
     </div>
   );

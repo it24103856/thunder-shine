@@ -1,4 +1,4 @@
-import mongoose, { Schema, Document } from "mongoose";
+import mongoose, { Schema, Document, Model } from "mongoose";
 
 export interface IService extends Document {
   code: string;
@@ -6,19 +6,24 @@ export interface IService extends Document {
   price: number;
   description: string;
   features: string[];
+  images: string[];
   isActive: boolean;
 }
 
 const ServiceSchema = new Schema<IService>(
   {
-    code: { type: String, required: true },
-    title: { type: String, required: true, unique: true, trim: true },
+    code: { type: String, required: true, trim: true },
+    title: { type: String, required: true, trim: true },
     price: { type: Number, required: true, min: 0 },
-    description: { type: String, required: true },
-    features: [{ type: String }],
+    description: { type: String, required: true, trim: true },
+    features: { type: [String], default: [] },
+    images: { type: [String], default: [] },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true }
 );
 
-export default mongoose.models.Service || mongoose.model<IService>("Service", ServiceSchema);
+const Service: Model<IService> =
+  mongoose.models.Service || mongoose.model<IService>("Service", ServiceSchema);
+
+export default Service;

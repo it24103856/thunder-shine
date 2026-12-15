@@ -16,6 +16,7 @@ const DEFAULT_SERVICES = [
       "Paint depth inspection prior to compounding",
       "Carnauba or polymer gloss sealant finish",
     ],
+    images: [],
   },
   {
     code: "02. Interior Care",
@@ -28,6 +29,7 @@ const DEFAULT_SERVICES = [
       "AC vent steam disinfection & odor neutralization",
       "Matte OEM trim & console restoration",
     ],
+    images: [],
   },
   {
     code: "03. Wash & Quick Care",
@@ -40,6 +42,7 @@ const DEFAULT_SERVICES = [
       "Wheel arch flush & satin tyre dressing",
       "Door jamb degrease & streak-free glass",
     ],
+    images: [],
   },
   {
     code: "04. Glass & Trim",
@@ -52,8 +55,23 @@ const DEFAULT_SERVICES = [
       "Hydrophobic rain-repellent glass coating",
       "Improves wet-weather night visibility",
     ],
+    images: [],
   },
 ];
+
+const UpdateServiceSchema = z.object({
+  id: z.string().min(1),
+  price: z.number().min(0),
+});
+
+const CreateServiceSchema = z.object({
+  title: z.string().trim().min(2, "Service title is required"),
+  category: z.string().trim().min(2, "Category is required"),
+  description: z.string().trim().min(5, "Description is required"),
+  price: z.number().min(0, "Price must be 0 or greater"),
+  highlights: z.array(z.string().trim()).default([]),
+  images: z.array(z.string().url()).default([]),
+});
 
 export async function GET() {
   try {
@@ -72,10 +90,46 @@ export async function GET() {
   }
 }
 
-const UpdateServiceSchema = z.object({
-  id: z.string().min(1),
-  price: z.number().min(0),
-});
+export async function POST(req: NextRequest) {
+  try {
+    const session = await auth();
+    if (!session || session.user.role !== "ADMIN") {
+      return NextResponse.json({ error: "Unauthorized admin access" }, { status: 403 });
+    }
+
+    const rawBody = await req.json().catch(() => null);
+    const parsed = CreateServiceSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid service details" },
+        { status: 400 }
+      );
+    }
+
+    await connectDB();
+    const count = await Service.countDocuments();
+    const numPrefix = String(count + 1).padStart(2, "0");
+    const code = `${numPrefix}. ${parsed.data.category}`;
+
+    const service = await Service.create({
+      code,
+      title: parsed.data.title,
+      description: parsed.data.description,
+      price: parsed.data.price,
+      features: parsed.data.highlights,
+      images: parsed.data.images,
+      isActive: true,
+    });
+
+    return NextResponse.json(
+      { message: `Service "${service.title}" created with ${parsed.data.images.length} photo(s)!`, service },
+      { status: 201 }
+    );
+  } catch (error) {
+    console.error("POST /api/services error:", error);
+    return NextResponse.json({ error: "Failed to create service" }, { status: 500 });
+  }
+}
 
 export async function PATCH(req: NextRequest) {
   try {
@@ -101,5 +155,28 @@ export async function PATCH(req: NextRequest) {
   } catch (error) {
     console.error("PATCH /api/services error:", error);
     return NextResponse.json({ error: "Failed to update service rate" }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const session = await auth();
+    if (!session || session.user.role !== "ADMIN") {
+      return NextResponse.json({ error: "Unauthorized admin access" }, { status: 403 });
+    }
+
+    const { searchParams } = new URL(req.url);
+    const id = searchParams.get("id");
+    if (!id) {
+      return NextResponse.json({ error: "Service ID is required" }, { status: 400 });
+    }
+
+    await connectDB();
+    await Service.findByIdAndDelete(id);
+
+    return NextResponse.json({ message: "Service removed successfully" }, { status: 200 });
+  } catch (error) {
+    console.error("DELETE /api/services error:", error);
+    return NextResponse.json({ error: "Failed to delete service" }, { status: 500 });
   }
 }
