@@ -303,6 +303,79 @@ export default function PublicLandingPage() {
         </div>
       </section>
 
+      {/* Compact About Us Teaser Section */}
+      <section className="border-y border-slate-800/80 bg-[#0E1525] py-16">
+        <div className="max-w-7xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          {/* Left Side: Story & Highlights */}
+          <div className="lg:col-span-7 space-y-5">
+            <span className="text-xs font-bold uppercase tracking-wider text-amber-500 inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4" />
+              About Thunder Shine Studio
+            </span>
+
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-white leading-tight">
+              Colombo’s Precision Detailing Bay for Show-Car Gloss &amp; Lasting Protection.
+            </h2>
+
+            <p className="text-sm text-slate-300 leading-relaxed">
+              At Thunder Shine, every vehicle goes through a paint-depth diagnostic and a
+              scratch-free two-bucket wash protocol before a machine polisher ever touches your
+              clear coat. Built for Sri Lanka’s tropical UV, dust, and monsoon conditions.
+            </p>
+
+            {/* 3 Quick Trust Badges */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+              <div className="bg-[#131B2E] border border-slate-800 rounded-xl p-3.5">
+                <p className="text-sm font-extrabold text-amber-500">9H Ceramic</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">Hydrophobic UV Shield</p>
+              </div>
+              <div className="bg-[#131B2E] border border-slate-800 rounded-xl p-3.5">
+                <p className="text-sm font-extrabold text-white">pH-Neutral Safe</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">Zero Clear-Coat Harm</p>
+              </div>
+              <div className="bg-[#131B2E] border border-slate-800 rounded-xl p-3.5">
+                <p className="text-sm font-extrabold text-emerald-400">Live Job Cards</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">Transparent LKR Billing</p>
+              </div>
+            </div>
+
+            <div className="pt-2">
+              <Link
+                href="/about"
+                className="inline-flex items-center gap-2 text-xs font-extrabold text-amber-500 hover:text-amber-400 transition-colors"
+              >
+                Explore Our Full Studio Standards, Map &amp; Contact →
+              </Link>
+            </div>
+          </div>
+
+          {/* Right Side: Visual Studio Card */}
+          <div className="lg:col-span-5">
+            <div className="relative rounded-2xl overflow-hidden border border-slate-800 bg-[#131B2E] shadow-xl">
+              <img
+                src="/images/hero.png"
+                alt="Thunder Shine Detailing Studio Bay"
+                className="w-full h-64 object-cover"
+              />
+              <div className="p-5 flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs font-bold text-white">Colombo 03 Detailing Bay</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Open Daily • 8:30 AM – 6:30 PM
+                  </p>
+                </div>
+                <Link
+                  href="/about#contact"
+                  className="bg-slate-800 hover:bg-slate-700 text-white font-bold px-3.5 py-2 rounded-lg text-xs shrink-0 transition-colors"
+                >
+                  Ask Advisor
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Core Detailing Services Section */}
       <section id="services" className="max-w-7xl mx-auto px-6 py-20 w-full space-y-10">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
