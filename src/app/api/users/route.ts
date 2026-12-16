@@ -25,7 +25,9 @@ export async function GET() {
     }
 
     await connectDB();
-    const users = await User.find().select("-password").sort({ createdAt: -1 });
+    const users = await User.find({ role: { $in: ["ADMIN", "FLOOR", "CASHIER"] } })
+      .select("-password")
+      .sort({ createdAt: -1 });
     return NextResponse.json({ users }, { status: 200 });
   } catch (error) {
     console.error("GET /api/users error:", error);

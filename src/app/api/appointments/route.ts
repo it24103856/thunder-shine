@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
+import { auth } from "@/lib/auth";
 import Appointment from "@/models/Appointment";
 import Customer from "@/models/Customer";
+import User from "@/models/User";
 import Vehicle from "@/models/Vehicle";
 
 const BookingSchema = z.object({
-  customerName: z.string().trim().min(2, "Name is required"),
-  phone: z.string().trim().min(9, "Valid Sri Lankan mobile number required"),
   plateNumber: z.string().trim().min(4, "Vehicle plate number is required").toUpperCase(),
   vehicleModel: z.string().trim().min(2, "Vehicle model is required"),
   serviceName: z.string().min(2, "Please select a service"),
@@ -18,6 +18,11 @@ const BookingSchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
+    const session = await auth();
+    if (!session || !["ADMIN", "FLOOR", "CASHIER"].includes(session.user.role)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    }
+
     await connectDB();
     const { searchParams } = new URL(req.url);
     const date = searchParams.get("date");
@@ -34,6 +39,14 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const session = await auth();
+    if (!session) {
+      return NextResponse.json({ error: "Sign in to book an appointment." }, { status: 401 });
+    }
+    if (session.user.role !== "CUSTOMER") {
+      return NextResponse.json({ error: "A customer account is required to book." }, { status: 403 });
+    }
+
     const rawBody = await req.json().catch(() => null);
     const parsed = BookingSchema.safeParse(rawBody);
 
@@ -48,8 +61,14 @@ export async function POST(req: NextRequest) {
     }
 
     await connectDB();
-    const { customerName, phone, plateNumber, vehicleModel, serviceName, preferredDate, preferredTime, notes } =
-      parsed.data;
+    const account = await User.findById(session.user.id).select("name phone role isActive");
+    if (!account || account.role !== "CUSTOMER" || !account.isActive || !account.phone) {
+      return NextResponse.json({ error: "Customer profile is incomplete or inactive." }, { status: 403 });
+    }
+
+    const { plateNumber, vehicleModel, serviceName, preferredDate, preferredTime, notes } = parsed.data;
+    const customerName = account.name;
+    const phone = account.phone;
 
     // 1. Upsert Customer in CRM
     const customer = await Customer.findOneAndUpdate(
@@ -85,6 +104,8 @@ export async function POST(req: NextRequest) {
       status: "SCHEDULED",
       customerRef: customer._id,
     });
+
+    await User.findByIdAndUpdate(account._id, { $addToSet: { vehicleNumbers: plateNumber } });
 
     return NextResponse.json(
       {

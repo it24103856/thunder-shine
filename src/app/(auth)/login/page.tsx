@@ -22,6 +22,7 @@ export default function StaffLoginPage() {
       const res = await signIn("credentials", {
         email,
         password,
+        accountType: "STAFF",
         redirect: false,
       });
 

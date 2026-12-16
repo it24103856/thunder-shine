@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import {
   Calendar,
   Clock,
@@ -111,12 +113,13 @@ function ServiceCard({
 }
 
 export default function PublicLandingPage() {
+  const router = useRouter();
+  const { data: session, status: sessionStatus } = useSession();
+  const isCustomer = session?.user?.role === "CUSTOMER";
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [loadingServices, setLoadingServices] = useState(true);
 
   // Booking Form State
-  const [customerName, setCustomerName] = useState("");
-  const [phone, setPhone] = useState("");
   const [plateNumber, setPlateNumber] = useState("");
   const [vehicleModel, setVehicleModel] = useState("");
   const [selectedService, setSelectedService] = useState("");
@@ -163,6 +166,11 @@ export default function PublicLandingPage() {
 
   const handleBookingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isCustomer) {
+      router.push("/customer/login?callbackUrl=%2Fbook");
+      return;
+    }
+
     setSubmitting(true);
     setFeedback(null);
 
@@ -171,8 +179,6 @@ export default function PublicLandingPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          customerName,
-          phone,
           plateNumber,
           vehicleModel,
           serviceName: selectedService,
@@ -192,8 +198,6 @@ export default function PublicLandingPage() {
             data.message ||
             "Your detailing bay has been reserved! Our floor advisor will welcome you on arrival.",
         });
-        setCustomerName("");
-        setPhone("");
         setPlateNumber("");
         setVehicleModel("");
         setNotes("");
@@ -441,10 +445,16 @@ export default function PublicLandingPage() {
             </div>
           )}
 
-          <form
-            onSubmit={handleBookingSubmit}
-            className="bg-[#131B2E] border border-slate-800 rounded-2xl p-6 md:p-8 space-y-5 shadow-2xl"
-          >
+          {sessionStatus === "loading" ? (
+            <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-800 bg-[#131B2E] p-8 text-sm text-slate-400">
+              <Loader2 className="w-4 h-4 animate-spin text-amber-500" />
+              Checking your account...
+            </div>
+          ) : isCustomer ? (
+            <form
+              onSubmit={handleBookingSubmit}
+              className="bg-[#131B2E] border border-slate-800 rounded-2xl p-6 md:p-8 space-y-5 shadow-2xl"
+            >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
@@ -454,9 +464,8 @@ export default function PublicLandingPage() {
                 <input
                   type="text"
                   required
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="e.g. Kasun Perera"
+                  readOnly
+                  value={session.user.name || ""}
                   className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl px-4 py-3 text-sm text-white outline-none"
                 />
               </div>
@@ -469,9 +478,8 @@ export default function PublicLandingPage() {
                 <input
                   type="tel"
                   required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="e.g. 0771234567"
+                  readOnly
+                  value={session.user.phone || ""}
                   className="w-full bg-[#0B111E] border border-slate-800 focus:border-amber-500 rounded-xl px-4 py-3 text-sm text-white outline-none"
                 />
               </div>
@@ -581,7 +589,21 @@ export default function PublicLandingPage() {
                 "Confirm Detailing Appointment"
               )}
             </button>
-          </form>
+            </form>
+          ) : (
+            <div className="rounded-xl border border-amber-500/25 bg-[#131B2E] px-6 py-8 text-center">
+              <p className="text-base font-semibold text-white">Sign in to book an appointment</p>
+              <p className="mt-2 text-sm text-slate-400">
+                Create a customer account or sign in to reserve a detailing slot.
+              </p>
+              <Link
+                href="/customer/login?callbackUrl=%2Fbook"
+                className="mt-5 inline-flex items-center justify-center rounded-lg bg-amber-500 px-5 py-3 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400"
+              >
+                Sign In or Create Account
+              </Link>
+            </div>
+          )}
         </div>
       </section>
 

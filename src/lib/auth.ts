@@ -6,8 +6,9 @@ import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 
 const loginSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().email().toLowerCase(),
   password: z.string().min(6),
+  accountType: z.enum(["STAFF", "CUSTOMER"]).optional(),
 });
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
@@ -28,21 +29,29 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         await connectDB();
 
-        // Auto-seed default Admin if no users exist in DB
-        const userCount = await User.countDocuments();
-        if (userCount === 0) {
+        const adminEmail = "admin@thundershine.lk";
+        const adminExists = await User.exists({ email: adminEmail });
+        if (!adminExists) {
           const hashedPassword = await bcrypt.hash("Admin@123", 12);
-          await User.create({
-            name: "Thunder Shine Owner",
-            email: "admin@thundershine.lk",
-            password: hashedPassword,
-            role: "ADMIN",
-            isActive: true,
-          });
+          await User.updateOne(
+            { email: adminEmail },
+            {
+              $setOnInsert: {
+                name: "Thunder Shine Owner",
+                email: adminEmail,
+                password: hashedPassword,
+                role: "ADMIN",
+                isActive: true,
+              },
+            },
+            { upsert: true }
+          );
         }
 
         const user = await User.findOne({ email: parsed.data.email }).select("+password");
         if (!user || !user.isActive || !user.password) return null;
+        if (parsed.data.accountType === "CUSTOMER" && user.role !== "CUSTOMER") return null;
+        if (parsed.data.accountType === "STAFF" && user.role === "CUSTOMER") return null;
 
         const isPasswordValid = await bcrypt.compare(parsed.data.password, user.password);
         if (!isPasswordValid) return null;
@@ -51,6 +60,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           id: user._id.toString(),
           name: user.name,
           email: user.email,
+          phone: user.phone || "",
           role: user.role,
         };
       },
@@ -61,6 +71,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (user) {
         token.id = user.id as string;
         token.role = user.role;
+        token.phone = user.phone;
       }
       return token;
     },
@@ -68,6 +79,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (session.user) {
         session.user.id = token.id;
         session.user.role = token.role;
+        session.user.phone = token.phone || "";
       }
       return session;
     },
