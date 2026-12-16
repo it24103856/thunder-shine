@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import {
   Plus,
   Pencil,
@@ -9,12 +9,10 @@ import {
   X,
   Loader2,
   Clock,
-  CheckCircle2,
-  AlertCircle,
   Save,
 } from "lucide-react";
 
-interface ServiceItem {
+export interface ServiceItem {
   _id: string;
   code?: string;
   title: string;
@@ -25,9 +23,21 @@ interface ServiceItem {
   isActive: boolean;
 }
 
-export default function ServiceManager() {
-  const [services, setServices] = useState<ServiceItem[]>([]);
-  const [loading, setLoading] = useState(true);
+interface ServiceManagerProps {
+  services: ServiceItem[];
+  categoryStats: Record<string, { count: number; revenue: number }>;
+  loading: boolean;
+  onRefresh: () => Promise<void>;
+  onNotify: (type: "success" | "error", text: string) => void;
+}
+
+export default function ServiceManager({
+  services,
+  categoryStats,
+  loading,
+  onRefresh,
+  onNotify,
+}: ServiceManagerProps) {
 
   // Create Form State
   const [title, setTitle] = useState("");
@@ -49,33 +59,6 @@ export default function ServiceManager() {
   const [editActive, setEditActive] = useState(true);
   const [editUploading, setEditUploading] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
-
-  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
-
-  const loadServices = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/services?all=true");
-      const data = await res.json();
-      if (res.ok) {
-        setServices(data.services || []);
-      }
-    } catch (err) {
-      console.error("Failed to fetch services:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      if (active) await loadServices();
-    })();
-    return () => {
-      active = false;
-    };
-  }, [loadServices]);
 
   const uploadFiles = async (files: FileList | null, target: "create" | "edit") => {
     if (!files || files.length === 0) return;
@@ -107,10 +90,7 @@ export default function ServiceManager() {
         setEditImages((prev) => [...prev, ...uploadedUrls]);
       }
     } catch (error) {
-      setFeedback({
-        type: "error",
-        text: error instanceof Error ? error.message : "Image upload failed.",
-      });
+      onNotify("error", error instanceof Error ? error.message : "Image upload failed.");
     } finally {
       if (target === "create") setUploading(false);
       else setEditUploading(false);
@@ -120,7 +100,6 @@ export default function ServiceManager() {
   const handleCreateService = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    setFeedback(null);
 
     try {
       const res = await fetch("/api/services", {
@@ -138,18 +117,18 @@ export default function ServiceManager() {
 
       const data = await res.json();
       if (!res.ok) {
-        setFeedback({ type: "error", text: data.error || "Failed to create service" });
+        onNotify("error", data.error || "Failed to create service");
       } else {
-        setFeedback({ type: "success", text: data.message || "New detailing service added!" });
+        onNotify("success", data.message || "New detailing service added!");
         setTitle("");
         setDescription("");
         setPrice("");
         setDurationMinutes("60");
         setImages([]);
-        await loadServices();
+        await onRefresh();
       }
     } catch {
-      setFeedback({ type: "error", text: "Network error while saving service." });
+      onNotify("error", "Network error while saving service.");
     } finally {
       setSubmitting(false);
     }
@@ -170,7 +149,6 @@ export default function ServiceManager() {
     if (!editingService) return;
 
     setSavingEdit(true);
-    setFeedback(null);
 
     try {
       const res = await fetch(`/api/services/${editingService._id}`, {
@@ -188,14 +166,14 @@ export default function ServiceManager() {
 
       const data = await res.json();
       if (!res.ok) {
-        setFeedback({ type: "error", text: data.error || "Failed to update service" });
+        onNotify("error", data.error || "Failed to update service");
       } else {
-        setFeedback({ type: "success", text: `"${editTitle}" updated successfully!` });
+        onNotify("success", `"${editTitle}" updated successfully!`);
         setEditingService(null);
-        await loadServices();
+        await onRefresh();
       }
     } catch {
-      setFeedback({ type: "error", text: "Network error while updating service." });
+      onNotify("error", "Network error while updating service.");
     } finally {
       setSavingEdit(false);
     }
@@ -206,34 +184,20 @@ export default function ServiceManager() {
 
     try {
       const res = await fetch(`/api/services/${srv._id}`, { method: "DELETE" });
-      if (res.ok) {
-        setFeedback({ type: "success", text: `"${srv.title}" removed.` });
-        await loadServices();
+      const data = await res.json();
+      if (!res.ok) {
+        onNotify("error", data.error || "Failed to delete service.");
+      } else {
+        onNotify("success", `"${srv.title}" removed.`);
+        await onRefresh();
       }
     } catch {
-      setFeedback({ type: "error", text: "Failed to delete service." });
+      onNotify("error", "Failed to delete service.");
     }
   };
 
   return (
     <div className="space-y-8">
-      {feedback && (
-        <div
-          className={`p-4 rounded-xl border flex items-center gap-2.5 text-xs font-medium ${
-            feedback.type === "success"
-              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
-              : "bg-red-500/10 border-red-500/30 text-red-400"
-          }`}
-        >
-          {feedback.type === "success" ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-          ) : (
-            <AlertCircle className="w-4 h-4 shrink-0" />
-          )}
-          <span>{feedback.text}</span>
-        </div>
-      )}
-
       {/* Add New Service Card */}
       <form
         onSubmit={handleCreateService}
@@ -368,6 +332,15 @@ export default function ServiceManager() {
         <h2 className="text-base font-bold text-white">
           Configured Packages ({services.length})
         </h2>
+        {Object.keys(categoryStats).length > 0 && (
+          <p className="text-xs text-slate-400">
+            All-time completed services: {Object.values(categoryStats).reduce((total, stat) => total + stat.count, 0)}
+            {" · "}Recorded value: LKR{" "}
+            {Object.values(categoryStats)
+              .reduce((total, stat) => total + stat.revenue, 0)
+              .toLocaleString("en-LK")}
+          </p>
+        )}
 
         {loading ? (
           <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-400">

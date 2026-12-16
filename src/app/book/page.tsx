@@ -1,7 +1,8 @@
+import { Suspense } from "react";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 
-export default async function BookPage() {
+async function CustomerBookRedirect() {
   const session = await auth();
 
   if (!session) {
@@ -13,4 +14,13 @@ export default async function BookPage() {
   }
 
   redirect("/#booking");
+  return null;
+}
+
+export default function BookPage() {
+  return (
+    <Suspense fallback={null}>
+      <CustomerBookRedirect />
+    </Suspense>
+  );
 }

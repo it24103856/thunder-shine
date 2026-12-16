@@ -2,19 +2,31 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { CheckCircle2, AlertCircle } from "lucide-react";
-import ServiceManager from "@/components/ServiceManager";
+import ServiceManager, { type ServiceItem } from "@/components/ServiceManager";
 
 export default function AdminServicesPage() {
-  const [services, setServices] = useState([]);
-  const [categoryStats, setCategoryStats] = useState({});
+  const [services, setServices] = useState<ServiceItem[]>([]);
+  const [categoryStats, setCategoryStats] = useState<
+    Record<string, { count: number; revenue: number }>
+  >({});
+  const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const loadData = useCallback(async () => {
-    const res = await fetch("/api/reports?period=all");
-    const data = await res.json();
-    if (res.ok) {
-      setServices(data.services || []);
-      setCategoryStats(data.categoryStats || {});
+    setLoading(true);
+    try {
+      const res = await fetch("/api/reports?period=all");
+      const data = await res.json();
+      if (res.ok) {
+        setServices(data.services || []);
+        setCategoryStats(data.categoryStats || {});
+      } else {
+        setFeedback({ type: "error", text: data.error || "Failed to load service data." });
+      }
+    } catch {
+      setFeedback({ type: "error", text: "Network error while loading service data." });
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -59,6 +71,7 @@ export default function AdminServicesPage() {
       <ServiceManager
         services={services}
         categoryStats={categoryStats}
+        loading={loading}
         onRefresh={loadData}
         onNotify={(type, text) => setFeedback({ type, text })}
       />
