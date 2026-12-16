@@ -2,13 +2,11 @@
 
 import { useState } from "react";
 import { getSession } from "next-auth/react";
-import { useRouter } from "next/navigation";
 import { ShieldCheck, Lock, Mail, AlertCircle, Loader2, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { authenticateStaff } from "./actions";
 
 export default function StaffLoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -28,18 +26,21 @@ export default function StaffLoginPage() {
 
       const session = await getSession();
       const role = session?.user?.role;
+      const dashboardPath =
+        role === "ADMIN"
+          ? "/dashboard/admin"
+          : role === "CASHIER"
+            ? "/dashboard/cashier"
+            : role === "FLOOR"
+              ? "/dashboard/floor"
+              : null;
 
-      if (role === "ADMIN") {
-        router.push("/dashboard/admin");
-      } else if (role === "CASHIER") {
-        router.push("/dashboard/cashier");
-      } else if (role === "FLOOR") {
-        router.push("/dashboard/floor");
-      } else {
+      if (!dashboardPath) {
         setError("Could not load your staff account. Please sign in again.");
         return;
       }
-      router.refresh();
+
+      window.location.assign(new URL(dashboardPath, window.location.origin));
     } catch {
       setError("Network error occurred. Please check your connection.");
     } finally {
