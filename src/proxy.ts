@@ -6,7 +6,19 @@ export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   if (pathname.startsWith("/dashboard")) {
-    const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+    const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
+    const isSecure = req.nextUrl.protocol === "https:";
+
+    let token = await getToken({
+      req,
+      secret,
+      secureCookie: isSecure,
+      salt: isSecure ? "__Secure-authjs.session-token" : "authjs.session-token",
+    });
+
+    if (!token) {
+      token = await getToken({ req, secret });
+    }
 
     if (!token) {
       const loginUrl = new URL("/login", req.url);
@@ -14,18 +26,8 @@ export async function proxy(req: NextRequest) {
       return NextResponse.redirect(loginUrl);
     }
 
-    const role = token.role as string;
-
-    if (pathname.startsWith("/dashboard/admin") && role !== "ADMIN") {
-      return NextResponse.redirect(new URL("/login?error=Unauthorized", req.url));
-    }
-
-    if (pathname.startsWith("/dashboard/cashier") && !["ADMIN", "CASHIER"].includes(role)) {
-      return NextResponse.redirect(new URL("/login?error=Unauthorized", req.url));
-    }
-
-    if (pathname.startsWith("/dashboard/floor") && !["ADMIN", "FLOOR"].includes(role)) {
-      return NextResponse.redirect(new URL("/login?error=Unauthorized", req.url));
+    if (pathname.startsWith("/dashboard/admin") && token.role !== "ADMIN") {
+      return NextResponse.redirect(new URL("/login", req.url));
     }
   }
 
