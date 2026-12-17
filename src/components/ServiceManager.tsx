@@ -355,12 +355,18 @@ export default function ServiceManager({
                 className="bg-[#131B2E] border border-slate-800 rounded-2xl overflow-hidden flex flex-col justify-between"
               >
                 <div>
-                  <div className="h-40 bg-[#0B111E] relative overflow-hidden">
-                    <img
-                      src={srv.images?.[0] || "/images/hero.png"}
-                      alt={srv.title}
-                      className="w-full h-full object-cover"
-                    />
+                  <div className="h-44 bg-[#0B111E] relative overflow-hidden">
+                    {srv.images?.[0] ? (
+                      <img
+                        src={srv.images[0]}
+                        alt={srv.title || "Service Package"}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-slate-900 flex items-center justify-center text-xs font-semibold text-slate-500">
+                        No image uploaded
+                      </div>
+                    )}
                     <span
                       className={`absolute top-3 left-3 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${
                         srv.isActive
